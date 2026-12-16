@@ -1,0 +1,16 @@
+# Keep secrets, local data and platform-specific build output OUT of the Docker image / build context
+.git
+**/.env
+.env
+backend/data
+backend/.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+frontend-react/dist
+tests
+docs
+deploy
+*.zip

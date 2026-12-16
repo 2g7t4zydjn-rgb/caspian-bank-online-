@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_USER: bank_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bank_owner -d bank"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # no published ports: the database is reachable only from this compose network
+
+  migrate:                     # one-shot: creates tables and the restricted `app_user` role, then exits
+    build: .
+    command: ["python", "-m", "app.db", "init"]
+    environment:
+      DATABASE_ADMIN_URL: postgresql://bank_owner:${POSTGRES_PASSWORD}@db:5432/bank
+      DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/bank
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/bank   # least-privilege role, cannot edit/delete audit rows
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # no published ports: only Caddy can reach the app
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
